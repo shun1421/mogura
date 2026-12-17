@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>居眠りモグラたたき</title>
+<meta name="claude:search" content="教室の座席にモグラが座っている絵で、居眠りしていた生徒を起こしたときにその席のモグラをタップして回数を記録する教師用タブレットアプリ。タップするとピコピコハンマーが振り下ろされ、モグラたたきのヒット音が鳴る。クラスごとに座席配置と出席番号を登録でき、生徒視点と教師視点で向きを切り替えられる。今日と累計の回数を一覧で確認できる。">
+<meta name="theme-color" content="#5E8F36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="モグラたたき">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Maru+Gothic:wght@500;700;900&display=swap">
+<style>
+/* Layout: one-screen app — a mowed-lawn "field" holds the seat grid (each seat: a sleepy mole at a wooden desk) with the 教卓 at one end; control panel beside it (landscape) or below (portrait). */
+:root {
+  --bg: #EEF3E6; --ink: #22301F; --muted: #5C6955; --line: #D0DAC3; --surface: #FFFFFF;
+  --field: #7DB24C; --field-2: #74A845; --field-edge: #5E8F36; --field-ink: #F4F9EC; --field-dim: rgba(244,249,236,0.45);
+  --soil: #6E4A2E; --mole: #8B5B3A; --mole-dark: #5E3C24; --muzzle: #F2D0AE; --nose: #E8778A;
+  --desk: #E3C18E; --desk-edge: #BC945D; --desk-ink: #3E2A15;
+  --hammer: #E2402F; --handle: #F2C230; --pop: #FFD84D; --accent: #E2402F;
+  --f-display: "Dela Gothic One", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --f-body: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Yu Gothic UI", "Meiryo", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #131A11; --ink: #E3EBDC; --muted: #98A68E; --line: #2C3A27; --surface: #1B2418;
+    --field: #3F6B2A; --field-2: #3A6427; --field-edge: #2C5020; --field-ink: #E6F0DC; --field-dim: rgba(230,240,220,0.4);
+    --desk: #C19C66; --desk-edge: #95733F; --desk-ink: #26190A; --accent: #F0604E;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #131A11; --ink: #E3EBDC; --muted: #98A68E; --line: #2C3A27; --surface: #1B2418;
+  --field: #3F6B2A; --field-2: #3A6427; --field-edge: #2C5020; --field-ink: #E6F0DC; --field-dim: rgba(230,240,220,0.4);
+  --desk: #C19C66; --desk-edge: #95733F; --desk-ink: #26190A; --accent: #F0604E;
+  color-scheme: dark;
+}
+:root { box-sizing: border-box; padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+*, *::before, *::after { box-sizing: inherit; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 500 15px/1.5 var(--f-body); -webkit-tap-highlight-color: transparent; }
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--pop); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.app {
+  height: 100%; display: flex; flex-direction: column; gap: 12px; padding-block: 12px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.brand { font-family: var(--f-display); font-size: 21px; margin-right: auto; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.brand svg { width: 30px; height: 30px; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 7px 12px; border-radius: 9px; font-size: 14px; font-weight: 700; color: var(--muted); min-height: 40px; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--field-edge); color: var(--field-ink); }
+.seg.wide { display: flex; } .seg.wide button { flex: 1; }
+.sel, .iconbtn { min-height: 44px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 0 12px; font-size: 14px; }
+.sel { max-width: 12em; }
+
+.main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
+@media (orientation: landscape) and (min-width: 760px) {
+  .main { flex-direction: row; }
+  .panel { width: 310px; flex: none; overflow-y: auto; }
+}
+@media not ((orientation: landscape) and (min-width: 760px)) {
+  .app { height: auto; min-height: 100%; }
+  .room { height: min(70vh, 100vw); flex: none !important; }
+}
+</style>
+</head>
+<body>
+<style>
+/* ---------- field & seats ---------- */
+.room {
+  flex: 1; min-width: 0; min-height: 0; position: relative; overflow: hidden;
+  background: repeating-linear-gradient(90deg, var(--field) 0 44px, var(--field-2) 44px 88px);
+  border: 6px solid var(--field-edge); border-radius: 18px; display: flex; flex-direction: column; padding: 12px; gap: 10px;
+}
+.room.teacher { flex-direction: column-reverse; }
+.podium-row { display: flex; justify-content: center; align-items: center; position: relative; min-height: 40px; }
+.podium { background: var(--desk-edge); color: var(--field-ink); border-radius: 8px; padding: 6px 34px; font-weight: 900; letter-spacing: 0.4em; box-shadow: inset 0 -4px 0 rgba(0,0,0,0.18); }
+.viewtag { position: absolute; left: 0; font-size: 13px; color: var(--field-ink); border: 1px dashed var(--field-dim); border-radius: 8px; padding: 2px 8px; }
+.gridwrap { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.grid { display: grid; gap: var(--gap, 8px); grid-template-columns: repeat(var(--cols), var(--cw, 70px)); grid-auto-rows: var(--ch, 74px); }
+
+.cell { position: relative; border: 0; padding: 0; background: transparent; border-radius: 10px; }
+.seat { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+.seat .mound { position: absolute; left: 12%; right: 12%; top: 22%; height: 46%; background: var(--soil); border-radius: 50% 50% 12% 12%; opacity: 0.55; }
+.seat .mole { position: absolute; left: 6%; width: 88%; top: 0; height: 78%; overflow: visible; transform-origin: 50% 100%; }
+.seat .desk {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 40%; background: var(--desk); border-radius: 8px;
+  box-shadow: inset 0 calc(var(--ch) * -0.07) 0 var(--desk-edge); display: flex; align-items: center; justify-content: center; gap: 6%;
+  color: var(--desk-ink); font-variant-numeric: tabular-nums;
+}
+.desk .num { font-family: var(--f-display); font-size: calc(var(--ch) * 0.2); line-height: 1; }
+.desk .cnt {
+  display: none; min-width: calc(var(--ch) * 0.24); height: calc(var(--ch) * 0.24); padding: 0 5px; border-radius: 999px;
+  background: var(--accent); color: #fff; font-weight: 900; font-size: calc(var(--ch) * 0.15); line-height: 1; align-items: center; justify-content: center;
+}
+.desk .cnt.has { display: inline-flex; }
+.nocount .desk .cnt { display: none; }
+.zz { font-family: var(--f-display); fill: var(--field-ink); animation: zz 2.6s ease-in-out infinite; }
+.zz.b { animation-delay: 1.3s; }
+@keyframes zz { 0% { opacity: 0; transform: translate(0,6px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(6px,-10px); } }
+.mole .breathe { animation: breathe 3.2s ease-in-out infinite; transform-origin: 50px 92px; }
+@keyframes breathe { 50% { transform: scale(1.03, 0.97); } }
+.mole .awake { opacity: 0; }
+.cell.hit .mole { animation: bonk 0.9s cubic-bezier(.3,1.6,.5,1); }
+.cell.hit .mole .asleep { opacity: 0; }
+.cell.hit .mole .awake { opacity: 1; }
+@keyframes bonk { 0% { transform: scaleY(1); } 12% { transform: translateY(14%) scaleY(0.62); } 45% { transform: translateY(0) scaleY(1.08); } 100% { transform: scaleY(1); } }
+.plus { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); font-family: var(--f-display); font-size: calc(var(--ch) * 0.3); color: var(--pop);
+  -webkit-text-stroke: 1.5px var(--desk-ink); pointer-events: none; animation: plus 0.9s ease-out forwards; z-index: 5; }
+@keyframes plus { from { opacity: 1; transform: translate(-50%, 0) scale(0.8); } 20% { transform: translate(-50%, -20%) scale(1.25); } to { opacity: 0; transform: translate(-50%, -110%) scale(1); } }
+.cell.last .desk { box-shadow: inset 0 calc(var(--ch) * -0.07) 0 var(--desk-edge), 0 0 0 3px var(--pop); }
+
+.hammer { position: absolute; width: 90px; height: 90px; pointer-events: none; z-index: 10; opacity: 0; transform-origin: 85% 85%; }
+.hammer.swing { animation: swing 0.45s ease-out; }
+@keyframes swing { 0% { opacity: 1; transform: rotate(-55deg); } 35% { opacity: 1; transform: rotate(18deg); } 55% { transform: rotate(8deg); } 85% { opacity: 1; } 100% { opacity: 0; transform: rotate(8deg); } }
+
+/* edit cells */
+.edit .cell.off { border: 2px dashed var(--field-dim); color: var(--field-ink); font-size: calc(var(--ch) * 0.3); cursor: pointer; }
+.edit.numbers .cell.off { opacity: 0.4; cursor: default; }
+.edit .seat .mole { opacity: 0.55; }
+.desk input { width: 70%; height: 70%; text-align: center; border: 2px solid var(--desk-edge); border-radius: 6px; background: rgba(255,255,255,0.8); color: var(--desk-ink);
+  font-family: var(--f-display); font-size: 16px; padding: 0; }
+</style>
+
+<div class="app">
+  <header class="bar">
+    <div class="brand"><svg viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="56" rx="38" ry="36" fill="#8B5B3A"/><ellipse cx="50" cy="68" rx="18" ry="13" fill="#F2D0AE"/><ellipse cx="50" cy="61" rx="8" ry="6" fill="#E8778A"/><path d="M28 50q6 5 12 0M60 50q6 5 12 0" stroke="#3a2414" stroke-width="4" fill="none" stroke-linecap="round"/></svg>居眠りモグラたたき</div>
+    <select class="sel" id="classSel" aria-label="クラスを選ぶ"></select>
+    <div class="seg" role="group" aria-label="表示の向き">
+      <button id="vStudent" aria-pressed="true">生徒視点</button>
+      <button id="vTeacher" aria-pressed="false">教師視点</button>
+    </div>
+    <div class="seg" role="group" aria-label="モード">
+      <button id="mPlay" aria-pressed="true">たたく</button>
+      <button id="mEdit" aria-pressed="false">座席を編集</button>
+    </div>
+    <button class="iconbtn" id="fsBtn">全画面</button>
+  </header>
+
+  <main class="main">
+    <section class="room" id="room" aria-label="教室の座席">
+      <div class="podium-row"><span class="viewtag" id="viewTag">生徒視点</span><div class="podium">教卓</div></div>
+      <div class="gridwrap" id="gridWrap"><div class="grid" id="grid"></div></div>
+      <div class="hammer" id="hammer" aria-hidden="true">
+        <svg viewBox="0 0 90 90"><rect x="40" y="30" width="9" height="58" rx="4" fill="var(--handle)" transform="rotate(-45 45 59)"/><g transform="rotate(-45 30 30)"><rect x="4" y="14" width="52" height="30" rx="12" fill="var(--hammer)"/><rect x="4" y="14" width="10" height="30" rx="5" fill="#fff" opacity=".45"/><rect x="46" y="14" width="10" height="30" rx="5" fill="#fff" opacity=".45"/></g></svg>
+      </div>
+    </section>
+
+    <style>
+    .panel { display: flex; flex-direction: column; gap: 14px; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+    .label { font-size: 13px; font-weight: 900; color: var(--muted); }
+    .lastcard { min-height: 128px; justify-content: center; }
+    .lastcard .big { font-family: var(--f-display); font-size: 52px; line-height: 1; display: flex; align-items: baseline; gap: 6px; }
+    .lastcard .big small { font-size: 20px; }
+    .lastcard .sub { font-weight: 700; }
+    .lastcard .sub b { color: var(--accent); font-size: 1.2em; }
+    .idle { color: var(--muted); }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn { min-height: 44px; border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 0 14px; font-size: 14px; font-weight: 700; }
+    .btn.primary { background: var(--field-edge); color: var(--field-ink); border-color: var(--field-edge); }
+    .btn.danger { color: var(--accent); border-color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: default; }
+    .note { font-size: 13px; color: var(--muted); margin: 0; }
+    .warn { font-size: 14px; color: var(--accent); font-weight: 700; }
+    .list { display: flex; flex-direction: column; gap: 6px; }
+    .li { display: grid; grid-template-columns: 4.6em minmax(0,1fr) 3em; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+    .li .who { font-weight: 900; white-space: nowrap; }
+    .li .bar { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; }
+    .li .bar i { display: block; height: 100%; background: var(--mole); border-radius: 6px; }
+    .li .n { text-align: right; font-weight: 900; }
+    details > summary { cursor: pointer; font-weight: 900; font-size: 14px; list-style: none; display: flex; justify-content: space-between; min-height: 28px; align-items: center; }
+    details > summary::after { content: "＋"; color: var(--muted); }
+    details[open] > summary::after { content: "－"; }
+    .opts { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; }
+    .check input { width: 22px; height: 22px; accent-color: var(--field-edge); }
+    textarea { width: 100%; min-height: 90px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 8px; font-size: 13px; }
+    .text { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); padding: 0 10px; width: 100%; font-size: 16px; }
+    select.text { width: auto; font-size: 14px; }
+    .stepper { display: flex; align-items: center; gap: 6px; }
+    .stepper button { width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 20px; line-height: 1; }
+    .stepper output { min-width: 2ch; text-align: center; font-family: var(--f-display); font-size: 22px; }
+    .sizes { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; }
+    .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
+      padding: 10px 16px; border-radius: 12px; font-weight: 700; z-index: 50; }
+    </style>
+
+    <!-- play panel -->
+    <aside class="panel" id="panelPlay">
+      <div class="card lastcard" id="last" aria-live="polite"></div>
+      <div class="row">
+        <button class="btn" id="undoBtn">直前の1回を取り消す</button>
+      </div>
+      <div class="seg wide" role="group" aria-label="回数の集計範囲">
+        <button id="rToday" aria-pressed="true">今日の回数</button>
+        <button id="rAll" aria-pressed="false">累計の回数</button>
+      </div>
+      <div class="card">
+        <div class="label" id="listLabel">寝ていた回数（今日）</div>
+        <div class="list" id="list"></div>
+      </div>
+      <div class="card">
+        <details>
+          <summary>設定と記録の管理</summary>
+          <div class="opts">
+            <label class="check"><input type="checkbox" id="optSound" checked> ヒット音を鳴らす</label>
+            <label class="check"><input type="checkbox" id="optCounts" checked> 座席に回数を表示</label>
+            <div class="row"><button class="btn" id="copySum">集計をコピー</button><button class="btn" id="copyLog">記録の一覧をコピー</button></div>
+            <div class="row"><button class="btn danger" id="resetBtn">記録をリセット</button></div>
+            <div class="row" id="resetConfirm" hidden>
+              <span class="warn">このクラスの記録を消しますか？</span>
+              <button class="btn danger" id="resetToday">今日の分だけ</button>
+              <button class="btn danger" id="resetAll">すべて</button>
+              <button class="btn" id="resetNo">やめる</button>
+            </div>
+            <div class="label" style="margin-top:6px">バックアップ</div>
+            <p class="note">全クラスの座席と記録を文字列にしてコピーします。別の端末で貼り付けて復元できます。</p>
+            <div class="row"><button class="btn" id="bkCopy">バックアップをコピー</button></div>
+            <textarea id="bkText" aria-label="バックアップの文字列" placeholder="ここにバックアップを貼り付けて「復元」"></textarea>
+            <div class="row"><button class="btn" id="bkRestore">貼り付けた内容で復元</button></div>
+          </div>
+        </details>
+      </div>
+    </aside>
+
+    <!-- edit panel -->
+    <aside class="panel" id="panelEdit" hidden>
+      <div class="card">
+        <div class="label">クラス</div>
+        <input class="text" id="className" aria-label="クラス名">
+        <div class="row">
+          <button class="btn" id="addClass">＋ クラスを追加</button>
+          <button class="btn danger" id="delClass">削除</button>
+        </div>
+        <div class="row" id="delConfirm" hidden>
+          <span class="warn">このクラスと記録を削除しますか？</span>
+          <button class="btn danger" id="delYes">削除する</button>
+          <button class="btn" id="delNo">やめる</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="seg" role="group" aria-label="編集する内容" style="align-self:flex-start">
+          <button id="eLayout" aria-pressed="true">席の配置</button>
+          <button id="eNumbers" aria-pressed="false">出席番号</button>
+        </div>
+        <div id="layoutTools" class="opts">
+          <div class="sizes">
+            <span>縦（前→後）</span>
+            <div class="stepper"><button id="rMinus" aria-label="行を減らす">−</button><output id="rOut">6</output><button id="rPlus" aria-label="行を増やす">＋</button><span class="note">行</span></div>
+            <span>横（左→右）</span>
+            <div class="stepper"><button id="cMinus" aria-label="列を減らす">−</button><output id="cOut">6</output><button id="cPlus" aria-label="列を増やす">＋</button><span class="note">列</span></div>
+          </div>
+          <div class="row"><button class="btn" id="fillAll">すべて席にする</button><button class="btn" id="grid77">7×7から選ぶ</button></div>
+          <p class="note">座席をタップすると「席あり／なし」が切り替わります。通路や空きは「なし」に。</p>
+        </div>
+        <div id="numberTools" class="opts" hidden>
+          <p class="note">各席に出席番号を入力します（空欄でも使えます）。</p>
+          <div class="row">
+            <select class="text" id="numDir" aria-label="連番の向き"><option value="v">縦に連番</option><option value="h">横に連番</option></select>
+            <select class="text" id="numStart" aria-label="連番の開始位置"><option value="L">黒板に向かって左前から</option><option value="R">黒板に向かって右前から</option></select>
+          </div>
+          <div class="row"><button class="btn primary" id="autoNum">連番を振る</button><button class="btn" id="clearNum">番号を消す</button></div>
+        </div>
+      </div>
+      <p class="note">座席と記録はこの端末のブラウザに保存されます。記録は座席の位置ごとに数えます。</p>
+    </aside>
+  </main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+{
+  "use strict";
+  const KEY = "mole-wake-v1", MAX = 9;
+  const $ = id => document.getElementById(id);
+  const esc = t => String(t).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+  const uid = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const makeSeats = (rows, cols, on) => Array.from({ length: rows }, () => Array.from({ length: cols }, () => ({ on, num: "" })));
+
+  function sampleClass() {
+    const s = makeSeats(6, 6, true); let n = 1;
+    for (let c = 0; c < 6; c++) for (let r = 0; r < 6; r++) s[r][c].num = String(n++);
+    s[5][4].on = s[5][5].on = false; s[5][4].num = s[5][5].num = "";
+    const now = Date.now(), H = 3600e3;
+    const log = [["2-3", 26 * H], ["4-1", 50 * H], ["2-3", 2 * H], ["1-5", 1 * H]].map(([k, ago]) => {
+      const p = k.split("-"); return { k, n: s[+p[0]][+p[1]].num, t: now - ago };
+    });
+    return { id: uid(), name: "1年1組（例）", rows: 6, cols: 6, seats: s, log };
+  }
+
+  let state = { classes: [], currentId: null, view: "student", range: "today", opts: { sound: true, counts: true } };
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (saved && saved.classes && saved.classes.length) state = Object.assign(state, saved, { opts: Object.assign({}, state.opts, saved.opts) });
+  } catch (e) {}
+  if (!state.classes.length) { const sc = sampleClass(); state.classes.push(sc); state.currentId = sc.id; }
+  state.classes.forEach(c => { if (!Array.isArray(c.log)) c.log = []; });
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  const cls = () => state.classes.find(c => c.id === state.currentId) || (state.currentId = state.classes[0].id, state.classes[0]);
+
+  let mode = "play", editSub = "layout", lastKey = null;
+  const grid = $("grid"), wrap = $("gridWrap"), room = $("room");
+
+  const seatAt = (c, k) => { const p = k.split("-"); return c.seats[+p[0]] && c.seats[+p[0]][+p[1]]; };
+  const where = k => {
+    const p = k.split("-"), r = +p[0] + 1, col = +p[1] + 1;
+    return state.view === "teacher" ? "教卓から見て右から" + col + "列目・前から" + r + "番目" : "黒板に向かって左から" + col + "列目・前から" + r + "番目";
+  };
+  const label = (c, k) => { const s = seatAt(c, k); if (s && s.num) return s.num + "番"; const p = k.split("-"); return "前" + (+p[0] + 1) + "・左" + (+p[1] + 1); };
+  const dayStart = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  function counts(range) {
+    const c = cls(), from = range === "all" ? 0 : dayStart(), m = {};
+    c.log.forEach(e => { if (e.t >= from && seatAt(c, e.k) && seatAt(c, e.k).on) m[e.k] = (m[e.k] || 0) + 1; });
+    return m;
+  }
+
+  const MOLE = '<svg class="mole" viewBox="0 0 100 100" aria-hidden="true"><g class="breathe">' +
+    '<circle cx="24" cy="30" r="9" fill="var(--mole-dark)"/><circle cx="76" cy="30" r="9" fill="var(--mole-dark)"/>' +
+    '<path d="M14 100 C14 52 26 22 50 22 C74 22 86 52 86 100 Z" fill="var(--mole)"/>' +
+    '<ellipse cx="50" cy="66" rx="17" ry="12" fill="var(--muzzle)"/>' +
+    '<ellipse cx="50" cy="58" rx="7.5" ry="5.5" fill="var(--nose)"/>' +
+    '<path d="M30 64h-12M30 69l-11 3M70 64h12M70 69l11 3" stroke="var(--mole-dark)" stroke-width="2" stroke-linecap="round"/>' +
+    '<g class="asleep"><path d="M31 46q6 5 12 0M57 46q6 5 12 0" stroke="#2b1a0e" stroke-width="3.2" fill="none" stroke-linecap="round"/>' +
+    '<ellipse cx="52" cy="76" rx="3" ry="2" fill="#6a3b2a"/>' +
+    '<text class="zz" x="78" y="20" font-size="15">z</text><text class="zz b" x="88" y="8" font-size="11">z</text></g>' +
+    '<g class="awake"><circle cx="37" cy="45" r="6.5" fill="#fff"/><circle cx="63" cy="45" r="6.5" fill="#fff"/>' +
+    '<circle cx="37" cy="45" r="3.2" fill="#2b1a0e"/><circle cx="63" cy="45" r="3.2" fill="#2b1a0e"/>' +
+    '<ellipse cx="50" cy="77" rx="5" ry="5.5" fill="#6a3b2a"/>' +
+    '<path d="M26 22l4 6M50 10v7M74 22l-4 6" stroke="var(--pop)" stroke-width="3.5" stroke-linecap="round"/></g>' +
+    '</g></svg>';
+
+  function renderGrid() {
+    const c = cls(), cnt = counts(state.range);
+    grid.style.setProperty("--cols", c.cols);
+    room.classList.toggle("teacher", state.view === "teacher");
+    room.classList.toggle("edit", mode === "edit");
+    room.classList.toggle("numbers", mode === "edit" && editSub === "numbers");
+    room.classList.toggle("nocount", !state.opts.counts);
+    let html = "";
+    for (let dr = 0; dr < c.rows; dr++) for (let dc = 0; dc < c.cols; dc++) {
+      const r = state.view === "student" ? dr : c.rows - 1 - dr, col = state.view === "student" ? dc : c.cols - 1 - dc;
+      const s = c.seats[r][col], k = r + "-" + col, n = cnt[k] || 0;
+      if (!s.on) {
+        html += mode === "edit" && editSub === "layout"
+          ? '<button class="cell off" type="button" data-key="' + k + '" aria-label="席なし ' + where(k) + '">＋</button>'
+          : '<div class="cell off" aria-hidden="true"></div>';
+        continue;
+      }
+      const desk = mode === "edit" && editSub === "numbers"
+        ? '<input inputmode="numeric" maxlength="4" id="n' + k + '" data-key="' + k + '" value="' + esc(s.num) + '" aria-label="出席番号 ' + where(k) + '">'
+        : '<span class="num">' + esc(s.num) + '</span><span class="cnt' + (n ? " has" : "") + '">' + n + "</span>";
+      const tag = mode === "edit" && editSub === "numbers" ? "div" : "button";
+      html += "<" + tag + ' class="cell on seat' + (mode === "play" && k === lastKey ? " last" : "") + '"' + (tag === "button" ? ' type="button"' : "") +
+        ' data-key="' + k + '" aria-label="' + esc((s.num ? s.num + "番 " : "") + where(k) + (n ? " " + n + "回" : "")) + '">' +
+        '<span class="mound"></span>' + MOLE + '<span class="desk">' + desk + "</span></" + tag + ">";
+    }
+    grid.innerHTML = html;
+    $("viewTag").textContent = state.view === "teacher" ? "教師視点（教卓側から見た向き）" : "生徒視点";
+    fit();
+  }
+  function fit() {
+    const c = cls(), w = wrap.clientWidth, h = wrap.clientHeight;
+    if (!w || !h) return;
+    const AR = 0.92, gap = Math.max(5, Math.min(14, Math.min(w, h) * 0.018));
+    let cw = Math.min((w - gap * (c.cols - 1)) / c.cols, ((h - gap * (c.rows - 1)) / c.rows) * AR, 150);
+    cw = Math.max(26, Math.floor(cw));
+    grid.style.setProperty("--gap", gap + "px");
+    grid.style.setProperty("--cw", cw + "px");
+    grid.style.setProperty("--ch", Math.floor(cw / AR) + "px");
+  }
+  const ro = new ResizeObserver(fit); ro.observe(wrap);
+
+  function renderLast() {
+    const c = cls(), box = $("last");
+    if (!lastKey || !seatAt(c, lastKey)) {
+      box.innerHTML = '<div class="label">最後に起こした生徒</div><div class="idle">居眠りしている生徒を起こしたら、その席のモグラをタップしてください。</div>';
+      $("undoBtn").disabled = !c.log.length; return;
+    }
+    const today = counts("today")[lastKey] || 0, all = counts("all")[lastKey] || 0, s = seatAt(c, lastKey);
+    box.innerHTML = '<div class="label">最後に起こした生徒</div><div class="big">' + (s.num ? esc(s.num) + "<small>番</small>" : "<small>この席</small>") + "</div>" +
+      '<div class="sub">今日 <b>' + today + "</b> 回目・累計 " + all + ' 回</div><div class="note">' + where(lastKey) + "</div>";
+    $("undoBtn").disabled = !c.log.length;
+  }
+  function renderList() {
+    const c = cls(), m = counts(state.range), keys = Object.keys(m).sort((a, b) => m[b] - m[a] || (parseFloat(seatAt(c, a).num) || 999) - (parseFloat(seatAt(c, b).num) || 999));
+    $("listLabel").textContent = "寝ていた回数（" + (state.range === "all" ? "累計" : "今日") + "）";
+    if (!keys.length) { $("list").innerHTML = '<p class="note">' + (state.range === "all" ? "まだ記録がありません。" : "今日はまだ誰も寝ていません。") + "</p>"; return; }
+    const max = m[keys[0]];
+    $("list").innerHTML = keys.map(k => '<div class="li"><span class="who">' + esc(label(c, k)) + '</span><span class="bar"><i style="width:' + (m[k] / max * 100) + '%"></i></span><span class="n">' + m[k] + "回</span></div>").join("");
+  }
+  function renderPanels() {
+    const c = cls();
+    $("panelPlay").hidden = mode !== "play"; $("panelEdit").hidden = mode !== "edit";
+    const pr = (id, v) => $(id).setAttribute("aria-pressed", v);
+    pr("mPlay", mode === "play"); pr("mEdit", mode === "edit");
+    pr("vStudent", state.view === "student"); pr("vTeacher", state.view === "teacher");
+    pr("rToday", state.range === "today"); pr("rAll", state.range === "all");
+    pr("eLayout", editSub === "layout"); pr("eNumbers", editSub === "numbers");
+    $("layoutTools").hidden = editSub !== "layout"; $("numberTools").hidden = editSub !== "numbers";
+    $("className").value = c.name; $("rOut").textContent = c.rows; $("cOut").textContent = c.cols;
+    $("delClass").disabled = state.classes.length < 2;
+    $("optSound").checked = state.opts.sound; $("optCounts").checked = state.opts.counts;
+    $("classSel").innerHTML = state.classes.map(x => '<option value="' + x.id + '"' + (x.id === state.currentId ? " selected" : "") + ">" + esc(x.name || "無題のクラス") + "</option>").join("");
+  }
+  function renderAll() { renderPanels(); renderGrid(); renderLast(); renderList(); }
+
+  // ---------- sound ----------
+  let audio = null;
+  function hitSound() {
+    if (!state.opts.sound) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      const t = audio.currentTime;
+      // ピコッ（ハンマーの打撃）
+      const len = 0.07, buf = audio.createBuffer(1, Math.floor(audio.sampleRate * len), audio.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+      const nz = audio.createBufferSource(), bp = audio.createBiquadFilter(), ng = audio.createGain();
+      nz.buffer = buf; bp.type = "bandpass"; bp.frequency.value = 2200; bp.Q.value = 1.2; ng.gain.value = 0.9;
+      nz.connect(bp).connect(ng).connect(audio.destination); nz.start(t);
+      const tone = (type, f0, f1, start, dur, vol) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.type = type; o.frequency.setValueAtTime(f0, t + start); o.frequency.exponentialRampToValueAtTime(f1, t + start + dur);
+        g.gain.setValueAtTime(vol, t + start); g.gain.exponentialRampToValueAtTime(0.0001, t + start + dur);
+        o.connect(g).connect(audio.destination); o.start(t + start); o.stop(t + start + dur + 0.02);
+      };
+      tone("square", 1800, 900, 0, 0.05, 0.12);     // ピコ
+      tone("triangle", 620, 130, 0.01, 0.18, 0.5);  // ボコッ
+      tone("sine", 900, 1900, 0.16, 0.12, 0.18);    // ピョン（モグラの悲鳴）
+    } catch (e) {}
+  }
+
+  // ---------- hit ----------
+  function hit(el) {
+    const c = cls(), k = el.dataset.key, s = seatAt(c, k);
+    c.log.push({ k, n: s.num, t: Date.now() }); save();
+    hitSound();
+    const prev = grid.querySelector(".cell.last"); if (prev) prev.classList.remove("last");
+    lastKey = k; el.classList.add("last");
+    el.classList.remove("hit"); void el.offsetWidth; el.classList.add("hit");
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove("hit"), 1300);
+    const n = counts(state.range)[k] || 0, cnt = el.querySelector(".cnt");
+    cnt.textContent = n; cnt.classList.toggle("has", n > 0);
+    const plus = document.createElement("span"); plus.className = "plus"; plus.textContent = "+1"; el.appendChild(plus);
+    setTimeout(() => plus.remove(), 950);
+    const hm = $("hammer"), rr = room.getBoundingClientRect(), er = el.getBoundingClientRect();
+    const size = Math.max(60, Math.min(130, er.width * 1.15));
+    hm.style.width = hm.style.height = size + "px";
+    hm.style.left = (er.left - rr.left + er.width * 0.55 - size * 0.25) + "px";
+    hm.style.top = (er.top - rr.top - size * 0.55) + "px";
+    hm.classList.remove("swing"); void hm.offsetWidth; hm.classList.add("swing");
+    renderLast(); renderList();
+  }
+
+  grid.addEventListener("click", e => {
+    const el = e.target.closest(".cell"); if (!el || e.target.tagName === "INPUT" || !el.dataset.key) return;
+    const c = cls(), s = seatAt(c, el.dataset.key);
+    if (mode === "play" && s.on) hit(el);
+    else if (mode === "edit" && editSub === "layout") { s.on = !s.on; save(); renderGrid(); }
+  });
+  grid.addEventListener("input", e => { if (e.target.tagName === "INPUT") { seatAt(cls(), e.target.dataset.key).num = e.target.value.trim(); save(); } });
+
+  // ---------- controls ----------
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, 2200); }
+  function copy(text, okMsg) {
+    const fallback = () => { const ta = $("bkText"); ta.value = text; ta.closest("details").open = true; ta.focus(); ta.select(); toast("コピーできなかったので、下の欄に表示しました。選択してコピーしてください。"); };
+    try { navigator.clipboard.writeText(text).then(() => toast(okMsg), fallback); } catch (e) { fallback(); }
+  }
+  $("undoBtn").onclick = () => {
+    const c = cls(); if (!c.log.length) return;
+    const e = c.log.pop(); save(); toast(label(c, e.k) + "の1回を取り消しました");
+    lastKey = c.log.length ? c.log[c.log.length - 1].k : null; renderGrid(); renderLast(); renderList();
+  };
+  $("classSel").onchange = e => { state.currentId = e.target.value; lastKey = null; save(); renderAll(); };
+  const setView = v => { state.view = v; save(); renderPanels(); renderGrid(); renderLast(); };
+  $("vStudent").onclick = () => setView("student"); $("vTeacher").onclick = () => setView("teacher");
+  const setMode = m => { mode = m; renderAll(); };
+  $("mPlay").onclick = () => setMode("play"); $("mEdit").onclick = () => setMode("edit");
+  const setRange = r => { state.range = r; save(); renderPanels(); renderGrid(); renderList(); };
+  $("rToday").onclick = () => setRange("today"); $("rAll").onclick = () => setRange("all");
+  $("fsBtn").onclick = () => {
+    try {
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      else document.documentElement.requestFullscreen().catch(() => toast("この画面では全画面にできません"));
+    } catch (e) { toast("この画面では全画面にできません"); }
+    try { navigator.wakeLock && navigator.wakeLock.request("screen").catch(() => {}); } catch (e) {}
+  };
+  $("optSound").onchange = e => { state.opts.sound = e.target.checked; save(); if (e.target.checked) hitSound(); };
+  $("optCounts").onchange = e => { state.opts.counts = e.target.checked; save(); renderGrid(); };
+
+  $("copySum").onclick = () => {
+    const c = cls(), t = counts("today"), a = counts("all"), keys = [];
+    for (let r = 0; r < c.rows; r++) for (let col = 0; col < c.cols; col++) if (c.seats[r][col].on) keys.push(r + "-" + col);
+    keys.sort((x, y) => (parseFloat(seatAt(c, x).num) || 999) - (parseFloat(seatAt(c, y).num) || 999));
+    copy(["出席番号,座席,今日,累計"].concat(keys.map(k => [seatAt(c, k).num, "前から" + (+k.split("-")[0] + 1) + "・左から" + (+k.split("-")[1] + 1), t[k] || 0, a[k] || 0].join(","))).join("\n"), "集計をコピーしました");
+  };
+  $("copyLog").onclick = () => {
+    const c = cls(), p = n => String(n).padStart(2, "0");
+    copy(["日時,出席番号,座席"].concat(c.log.map(e => { const d = new Date(e.t), s = e.k.split("-");
+      return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + "," + (e.n || "") + ",前から" + (+s[0] + 1) + "・左から" + (+s[1] + 1); })).join("\n"), "記録の一覧をコピーしました");
+  };
+  $("resetBtn").onclick = () => $("resetConfirm").hidden = false;
+  $("resetNo").onclick = () => $("resetConfirm").hidden = true;
+  const doReset = today => { const c = cls(), from = dayStart(); c.log = today ? c.log.filter(e => e.t < from) : []; lastKey = null; save(); $("resetConfirm").hidden = true; renderAll(); toast("記録をリセットしました"); };
+  $("resetToday").onclick = () => doReset(true); $("resetAll").onclick = () => doReset(false);
+  $("bkCopy").onclick = () => copy(JSON.stringify({ app: KEY, classes: state.classes }), "バックアップをコピーしました");
+  $("bkRestore").onclick = () => {
+    try {
+      const d = JSON.parse($("bkText").value);
+      if (!d || !Array.isArray(d.classes) || !d.classes.length || !d.classes.every(c => c.seats && c.rows && c.cols)) throw 0;
+      d.classes.forEach(c => { if (!Array.isArray(c.log)) c.log = []; });
+      state.classes = d.classes; state.currentId = d.classes[0].id; lastKey = null; save(); renderAll(); $("bkText").value = ""; toast("復元しました");
+    } catch (e) { toast("復元できませんでした。コピーした文字列をそのまま貼り付けてください。"); }
+  };
+
+  // ---------- edit ----------
+  $("eLayout").onclick = () => { editSub = "layout"; renderPanels(); renderGrid(); };
+  $("eNumbers").onclick = () => { editSub = "numbers"; renderPanels(); renderGrid(); };
+  $("className").oninput = e => { cls().name = e.target.value; save(); renderPanels(); };
+  function resize(rows, cols) {
+    const c = cls(); rows = Math.max(1, Math.min(MAX, rows)); cols = Math.max(1, Math.min(MAX, cols));
+    const s = makeSeats(rows, cols, true);
+    for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) if (c.seats[r] && c.seats[r][col]) s[r][col] = c.seats[r][col];
+    c.rows = rows; c.cols = cols; c.seats = s; save(); renderAll();
+  }
+  $("rMinus").onclick = () => resize(cls().rows - 1, cls().cols); $("rPlus").onclick = () => resize(cls().rows + 1, cls().cols);
+  $("cMinus").onclick = () => resize(cls().rows, cls().cols - 1); $("cPlus").onclick = () => resize(cls().rows, cls().cols + 1);
+  $("fillAll").onclick = () => { cls().seats.forEach(row => row.forEach(x => x.on = true)); save(); renderAll(); };
+  $("grid77").onclick = () => { const c = cls(); c.rows = c.cols = 7; c.seats = makeSeats(7, 7, false); save(); renderAll(); };
+  $("autoNum").onclick = () => {
+    const c = cls(), v = $("numDir").value === "v", L = $("numStart").value === "L"; let n = 1;
+    const order = Array.from({ length: c.cols }, (_, i) => L ? i : c.cols - 1 - i);
+    c.seats.forEach(row => row.forEach(x => x.num = ""));
+    if (v) order.forEach(col => { for (let r = 0; r < c.rows; r++) if (c.seats[r][col].on) c.seats[r][col].num = String(n++); });
+    else for (let r = 0; r < c.rows; r++) order.forEach(col => { if (c.seats[r][col].on) c.seats[r][col].num = String(n++); });
+    save(); renderGrid();
+  };
+  $("clearNum").onclick = () => { cls().seats.forEach(row => row.forEach(x => x.num = "")); save(); renderGrid(); };
+  $("addClass").onclick = () => {
+    const nc = { id: uid(), name: "新しいクラス " + (state.classes.length + 1), rows: 6, cols: 6, seats: makeSeats(6, 6, true), log: [] };
+    state.classes.push(nc); state.currentId = nc.id; lastKey = null; save(); renderAll(); $("className").focus(); $("className").select();
+  };
+  $("delClass").onclick = () => $("delConfirm").hidden = false;
+  $("delNo").onclick = () => $("delConfirm").hidden = true;
+  $("delYes").onclick = () => {
+    if (state.classes.length < 2) return;
+    state.classes = state.classes.filter(c => c.id !== state.currentId); state.currentId = state.classes[0].id; lastKey = null;
+    $("delConfirm").hidden = true; save(); renderAll();
+  };
+
+  renderAll();
+}
+</script>
+<script>
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+}
+</script>
+</body>
+</html>
